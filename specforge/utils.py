@@ -195,9 +195,10 @@ def print_on_rank0(message):
 def safe_conversations_generator(file_path):
     """
     Generator that:
-    1. Extracts the 'conversations' field.
-    2. Preserves all original fields within each message.
-    3. [Key step] Converts all list/dict-type field values to strings to resolve mixed-type conflicts (e.g., for Arrow compatibility).
+    1. Passes through preformatted ``text`` records for offline capture.
+    2. Otherwise extracts the ``conversations`` field.
+    3. Preserves all original fields within each message.
+    4. Converts list/dict message values to strings for Arrow compatibility.
     """
     with open(file_path, "r", encoding="utf-8") as f:
         for i, line in enumerate(f):
@@ -206,6 +207,17 @@ def safe_conversations_generator(file_path):
                 continue
             try:
                 row = json.loads(line)
+
+                # ``prepare_hidden_states.py --is-preformatted`` expects a text
+                # column. Preserve that format instead of replacing it with an
+                # empty conversations column.
+                if isinstance(row.get("text"), str):
+                    result = {"text": row["text"]}
+                    if "id" in row:
+                        result["id"] = str(row["id"])
+                    yield result
+                    continue
+
                 raw_convs = row.get("conversations", [])
 
                 # 1. Ensure 'conversations' is a list
